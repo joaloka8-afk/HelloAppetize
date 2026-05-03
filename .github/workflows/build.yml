@@ -1,0 +1,64 @@
+name: Build iOS Simulator app for Appetize
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build for iOS Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project HelloAppetize.xcodeproj \
+            -scheme HelloAppetize \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Locate built .app
+        id: locate
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find build/Build/Products -type d -name "HelloAppetize.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: HelloAppetize.app not found"
+            find build -type d -name "*.app" || true
+            exit 1
+          fi
+          echo "Found: $APP_PATH"
+          echo "app_path=$APP_PATH" >> "$GITHUB_OUTPUT"
+          echo "app_dir=$(dirname "$APP_PATH")" >> "$GITHUB_OUTPUT"
+
+      - name: Zip .app for Appetize upload
+        run: |
+          set -euo pipefail
+          cd "${{ steps.locate.outputs.app_dir }}"
+          zip -r -y "$GITHUB_WORKSPACE/HelloAppetize.app.zip" HelloAppetize.app
+          ls -lh "$GITHUB_WORKSPACE/HelloAppetize.app.zip"
+
+      - name: Upload Appetize-ready artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HelloAppetize-Appetize-ready
+          path: HelloAppetize.app.zip
+          if-no-files-found: error
